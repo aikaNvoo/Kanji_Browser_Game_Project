@@ -5,4 +5,22 @@ Creation date: Dec 5, 2026
 Due date: Dec 28, 2026
 Filename: style.css
 Purpose: For styling, appearance of the browser game
+*/
 
+/* style drawing canvas */
+#drawingCanvas {
+  width: 200px;
+  height: 300px;
+  border: 4px solid black;
+  background-color: ivory;
+} 
+
+/* For above, may implement? Optional: Scales the canvas 
+   display size while keeping the 4:3 ratio to adjust to
+   different displays, devices?
+#drawingCanvas {
+  width: 100%;
+  max-width: 800px;
+  height: auto;
+}
+*/
