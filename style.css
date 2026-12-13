@@ -7,20 +7,15 @@ Filename: style.css
 Purpose: For styling, appearance of the browser game
 */
 
-/* style drawing canvas */
+/* styling drawing canvas */
 #drawingCanvas {
-  width: 200px;
-  height: 300px;
-  border: 4px solid black;
+  border: 6px solid green;
   background-color: ivory;
-} 
-
-/* For above, may implement? Optional: Scales the canvas 
-   display size while keeping the 4:3 ratio to adjust to
-   different displays, devices?
-#drawingCanvas {
-  width: 100%;
-  max-width: 800px;
-  height: auto;
+  position: fixed;
+  bottom: 20px;
+  left: 50%;  
+  transform: translateX(-50%);
+  touch-action: none;
 }
-*/
+
+/* TODO: add grid lines in: 十 mark */
