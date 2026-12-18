@@ -15,7 +15,13 @@ canvas.width = 150;
 canvas.height = 150;   // change these whenever you want a different size
 const points = [];     // trail of points, for recording the n points; for comparing drawn kanji to reference
 const N = 32;          // how many points every stroke gets resampled to
-let template = null;   // first stroke drawn, saved as the reference to compare against, null for initial empty/nothing
+const KVG_SIZE = 109;    // KanjiVG draws every kanji inside a 109 by 109 box, so we need this number to resize them
+const SHAPE_MAX = 0.25;  // how different the shape is allowed to be, smaller = pickier (just a guess, tune it later)
+const POS_MAX = 0.25;    // how far off the position is allowed to be, as a fraction of the canvas (also a guess)
+
+let kanjiStrokes = null; // the loaded kanji, one entry per stroke, null for nothing loaded yet
+let strokeIndex = 0;     // which stroke the player needs to draw next (0 = first stroke)
+const acceptedStrokes = []; // the player's correct strokes, saved so we can redraw them after clearing the wrong ones
 
 // Setup the inside of canvas
 let context = canvas.getContext("2d");  // for drawing lines on the canvas
@@ -70,32 +76,40 @@ function draw(event) {
     points.push(pos);      // push in the position                          
 }
 
-// Stop when drawing is false
+// Stop when drawing is false, and check the stroke the player just drew
 function stop() {
-    if (is_drawing === false)
+    if (is_drawing === false) 
     {
         return;  // return nothing if drawing no more
     }
 
     is_drawing = false;
-    const resampled = resample(points, N);  // call in the resample func
 
-    if (resampled.length === 0) // if it is an empty array
+    if (kanjiStrokes === null || strokeIndex >= kanjiStrokes.length) 
     {
-        return;  // return blank w. nothing to compare
+        return;  // kanji not loaded, or already finished, so nothing to check
     }
 
-    console.log("resampled count:", resampled.length);  // output check for the counts equal N
-    drawDots(resampled);                                // visual check evenly spaced?
+    const result = checkStroke(points, kanjiStrokes[strokeIndex]);  // compare to the stroke we expect right now
+    console.log("shape:", result.shape.toFixed(3), "pos:", result.pos.toFixed(3), result.ok ? "ACCEPTED" : "rejected");  // numbers for tuning
 
-    const normalized = normalize(resampled);
-
-    if (template === null) // if no template yet
+    if (result.ok) 
     {
-        template = normalized;  // save the stroke
-        console.log("Saved as template");
-    } else {
-        console.log("distance from template:", strokeDistance(template, normalized));  // log the distance to the template
+        acceptedStrokes.push(points.map(p => ({ x: p.x, y: p.y })));  // save a COPY, because points gets emptied on the next stroke
+        strokeIndex++;  // move on to the next stroke
+    }
+
+    redrawPlayerCanvas();  // wrong strokes disappear, right ones stay
+    showPreview();         // update which stroke is highlighted
+
+    if (strokeIndex === kanjiStrokes.length) {  // all strokes done
+        console.log("kanji complete");
+        setTimeout(() => {  // wait a moment so you can see the finished kanji, then start over
+            strokeIndex = 0;
+            acceptedStrokes.length = 0;  // empty the saved strokes
+            redrawPlayerCanvas();
+            showPreview();
+        }, 800);
     }
 }
 
@@ -103,7 +117,8 @@ function stop() {
 function getLength(pts) {
     let total = 0;  // initial total length of a brushstroke
 
-    for (let i = 0; i < pts.length - 1; i++) {
+    for (let i = 0; i < pts.length - 1; i++) 
+    {
         const x_diff = pts[i + 1].x - pts[i].x;  // find the two points' x axis distances from one another
         const y_diff = pts[i + 1].y - pts[i].y;  // same thing but for y axis
         total += Math.hypot(x_diff, y_diff);  // use pythagorean theorem to calculate  the distance btw two points
@@ -114,13 +129,18 @@ function getLength(pts) {
 
 // Replace a stroke with n points spaced evenly along its path
 function resample(rawPoints, n) {
-    if (rawPoints.length < 2) {
+    if (rawPoints.length < 2) 
+    {
         return [];  // need at least 2 points to make a line, so a single tap gives nothing
     }
+
     const total = getLength(rawPoints);  // whole length of the stroke
-    if (total === 0) {
+    
+    if (total === 0) 
+    {
         return [];  // length 0 would make the interval 0 and break the math later
     }
+
     const interval = total / (n - 1);  // gap btw each new point; N-1 gaps for N points (ex: 3 points, 2 gaps)
     const copy = rawPoints.map(p => ({ x: p.x, y: p.y }));  // make a copy so splice doesn't change the original stroke
     const result = [{ 
@@ -179,10 +199,149 @@ function normalize(pts) {
         maxY = Math.max(maxY, p.y);
     }
     const size = Math.max(maxX - minX, maxY - minY);  // longest side of the box; one number for both axes so the shape isn't stretched
-    if (size === 0) {
+    if (size === 0) 
+    {
         return centered;  // all points are the same spot, dividing by 0 would give NaN
     }
     return centered.map(p => ({ x: p.x / size, y: p.y / size }));  // divide both by size so the longest side is 1 (small or big drawings now match)
+}
+
+// Finds how different two strokes are by averaging the distance between matching points
+function strokeDistance(a, b) {
+    let total = 0;  // adds up the distances
+    for (let i = 0; i < a.length; i++) {
+        total += Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y);  // distance btw point i of a and point i of b (same spot in the stroke)
+    }
+    return total / a.length;  // average, so 0 means the strokes are identical (a backwards stroke gives a big number)
+}
+
+// Hidden svg that the browser uses for measuring KanjiVG's paths so we don't have to do the path math ourselves
+const svgNS = "http://www.w3.org/2000/svg";  // the "language" name needed to make SVG elements
+const scratchSvg = document.createElementNS(svgNS, "svg");
+scratchSvg.style.cssText = "position:absolute;width:0;height:0;";  // make it invisible, we never look at it
+document.body.appendChild(scratchSvg);  // put it on the page, the browser can only measure things that are on the page
+
+// Takes an SVG path string and gives back `count` evenly spaced points along it
+function samplePath(d, count) {
+    const path = document.createElementNS(svgNS, "path");  // make a blank path
+    path.setAttribute("d", d);  // give it the KanjiVG shape
+    scratchSvg.appendChild(path);  // put it in the hidden svg so it can be measured
+    const total = path.getTotalLength();  // browser tells us how long the path is
+    const pts = [];  // the points we collect
+    
+    for (let i = 0; i < count; i++) {
+        const p = path.getPointAtLength(total * i / (count - 1));  // ex: i = 0 is the start, i = count-1 is the end, in between is evenly spaced
+        pts.push({ x: p.x, y: p.y });  // save just x and y
+    }
+
+    scratchSvg.removeChild(path);  // clean up so the hidden svg doesn't fill with old paths
+    return pts;
+}
+
+// Loads one kanji from the kanji folder and gets every stroke ready for comparing
+async function loadKanji(ch) {
+    const hex = ch.codePointAt(0).toString(16).padStart(5, "0");  // turn the character into its code, ex: 二 becomes 04e8c, which is the file name
+    const response = await fetch(`kanji/${hex}.svg`);  // go get the file
+    
+    if (!response.ok) 
+    {
+        console.error("Could not load kanji file for", ch, hex);  // file missing or wrong name
+        return null;
+    }
+
+    const doc = new DOMParser().parseFromString(await response.text(), "image/svg+xml");  // turn the file's text into something we can search through
+    const paths = Array.from(doc.querySelectorAll("path"));  // every <path> is one stroke, and they are already in stroke order
+
+    return paths.map(p => {  // do this for each stroke
+        const d = p.getAttribute("d");  // the stroke's shape string
+        const pts = samplePath(d, N);  // N points, same count as the player's resampled stroke so they can be compared
+        let cx = 0, cy = 0;  // will hold the center of the stroke
+        
+        for (const q of pts) {
+            cx += q.x;  // add up all the x's
+            cy += q.y;  // add up all the y's
+        }
+
+        return {
+            draw: samplePath(d, 80),  // lots of points so the stroke looks smooth when drawn
+            pts: normalize(pts),      // same normalizing as the player's stroke, so size and place don't matter for the shape check
+            center: { x: cx / pts.length / KVG_SIZE,  // average x, divided by the box size so it becomes 0 to 1 (0 = left edge, 1 = right edge)
+                      y: cy / pts.length / KVG_SIZE } // same for y, this is where the stroke sits in the kanji
+        };
+    });
+}
+
+// Checks if the player's stroke matches the stroke we expect
+function checkStroke(rawPoints, expected) {
+    const resampled = resample(rawPoints, N);  // same first step as before, N evenly spaced points
+    if (resampled.length === 0) {
+        return { ok: false, shape: Infinity, pos: Infinity };  // just a tap, not a stroke, so reject it
+    }
+    const shape = strokeDistance(normalize(resampled), expected.pts);  // how different the shapes are, ignoring size and place
+
+    let cx = 0, cy = 0;  // center of the player's stroke
+    
+    for (const p of resampled) {
+        cx += p.x;  // add up all the x's
+        cy += p.y;  // add up all the y's
+    }
+    const px = cx / resampled.length / canvas.width;   // average x as 0 to 1, so it matches the kanji's center numbers
+    const py = cy / resampled.length / canvas.height;  // same for y
+    const pos = Math.hypot(px - expected.center.x, py - expected.center.y);  // how far the player's stroke is from where it should be
+
+    return { ok: shape < SHAPE_MAX && pos < POS_MAX, 
+             shape: shape, 
+             pos: pos
+            };  // accepted only if BOTH checks pass
+}
+
+// Draws a kanji on any canvas: finished strokes solid, current stroke red and bold, later strokes faint
+function drawKanji(c, strokes, current, x, y, size, showFuture = true) {
+    const scale = size / KVG_SIZE;  // how much to shrink or grow the kanji to fit the size we want
+    c.lineCap = "round";   // round ends on the lines
+    c.lineJoin = "round";  // round corners
+    strokes.forEach((s, i) => {  // go through each stroke, i is its number
+        if (i > current && !showFuture) return;  // skip future strokes if we don't want them shown
+        if (i < current)        { c.strokeStyle = "black";   c.lineWidth = 3; c.globalAlpha = 1; }     // already done: solid black
+        else if (i === current) { c.strokeStyle = "crimson"; c.lineWidth = 6; c.globalAlpha = 1; }     // draw this one now: bold red
+        else                    { c.strokeStyle = "black";   c.lineWidth = 3; c.globalAlpha = 0.15; }  // not yet: very see-through
+        c.beginPath();  // start a new line
+        s.draw.forEach((p, k) => {  // go through each point of the stroke
+            const px = x + p.x * scale;  // move and resize the point to fit the canvas
+            const py = y + p.y * scale;
+            if (k === 0) c.moveTo(px, py); else c.lineTo(px, py);  // first point: start there, the rest: connect with a line
+        });
+        c.stroke();  // draw the line for real
+    });
+    c.globalAlpha = 1;  // set see-through back to normal so other drawing isn't faint
+}
+
+// Clears the player's canvas and redraws only the correct strokes (this is how wrong ones vanish)
+function redrawPlayerCanvas() {
+    context.fillStyle = "ivory";  // paint the whole background again
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.strokeStyle = brush_color;  // brush settings again because the clearing may have changed them
+    context.lineWidth = draw_width;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    for (const stroke of acceptedStrokes) {  // go through each saved correct stroke
+        context.beginPath();
+        stroke.forEach((p, i) => {
+            if (i === 0) context.moveTo(p.x, p.y); else context.lineTo(p.x, p.y);  // start at the first point, then connect the rest
+        });
+        context.stroke();
+    }
+}
+
+// Temporary helper canvas that shows the kanji so we can see which stroke to draw (the balls will replace this later)
+const previewCanvas = document.getElementById("previewCanvas");
+const previewContext = previewCanvas.getContext("2d");
+
+function showPreview() {
+    if (kanjiStrokes === null) return;  // nothing loaded yet, nothing to show
+    previewContext.fillStyle = "ivory";  // clear it first
+    previewContext.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
+    drawKanji(previewContext, kanjiStrokes, strokeIndex, 0, 0, previewCanvas.width, true);  // draw the whole kanji, with the current stroke highlighted
 }
 
 
@@ -191,3 +350,6 @@ canvas.addEventListener("pointerdown", start);  // Touch the screen, run functio
 canvas.addEventListener("pointermove", draw);  // Start function draw when the pointer start moving
 canvas.addEventListener("pointerup", stop);  // Stop when touch released from screen
 canvas.addEventListener("pointercancel", stop);  // Run function stop also for when touch screen gets interrupted for some reason
+
+
+loadKanji("二").then(strokes => { kanjiStrokes = strokes; showPreview(); });  // load the kanji, then show it. try 一 or 三 too
