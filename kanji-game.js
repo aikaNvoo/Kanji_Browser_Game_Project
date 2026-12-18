@@ -241,7 +241,7 @@ function samplePath(d, count) {
 // Loads one kanji from the kanji folder and gets every stroke ready for comparing
 async function loadKanji(ch) {
     const hex = ch.codePointAt(0).toString(16).padStart(5, "0");  // turn the character into its code, ex: 二 becomes 04e8c, which is the file name
-    const response = await fetch(`kanji/${hex}.svg`);  // go get the file
+    const response = await fetch(`kanjis/${hex}.svg`);   // go get the file
     
     if (!response.ok) 
     {
