@@ -253,7 +253,7 @@ function samplePath(d, count) {
 // Loads one kanji from the kanji folder and gets every stroke ready for comparing
 async function loadKanji(ch) {
     const hex = ch.codePointAt(0).toString(16).padStart(5, "0");  // turn the character into its code, ex: 二 becomes 04e8c, which is the file name
-    const response = await fetch(`kanjis/${hex}.svg`);   // go get the file
+    const response = await fetch(`kanjis/${hex}.svg`);  // folder name has to match exactly  // go get the file
     
     if (!response.ok) 
     {
@@ -363,13 +363,6 @@ function spawnBall() {
 
     balls.push(ball);   // add to the list so the game loop moves and draws it
     activeBall = ball;  // this is the one the player has to clear now
-}
-
-// Loads every kanji in the list and saves them so we can swap between them
-async function loadAllKanji() {
-    for (const ch of KANJI_LIST) {
-        kanjiLibrary[ch] = await loadKanji(ch);  // wait for each file, then save it under its character
-    }
 }
 
 // How fast the balls move right now, faster on higher levels
@@ -508,3 +501,8 @@ async function loadAllKanji() {
     }
     KANJI_LIST = loaded;  // from now on the game only uses the ones that loaded
 }
+
+loadAllKanji().then(() => {  // load every kanji first, then begin
+    startKanji();            // pick the first kanji and send in the first ball
+    gameLoop();              // start the loop that moves and draws everything
+});
