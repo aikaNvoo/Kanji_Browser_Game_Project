@@ -19,6 +19,15 @@ const KVG_SIZE = 109;    // KanjiVG draws every kanji inside a 109 by 109 box, s
 const SHAPE_MAX = 0.25;  // how different the shape is allowed to be, smaller = pickier (just a guess, tune it later)
 const POS_MAX = 0.25;    // how far off the position is allowed to be, as a fraction of the canvas (also a guess)
 
+const gameCanvas = document.getElementById("gameCanvas");  // the wide canvas where the balls float
+const gameContext = gameCanvas.getContext("2d");
+
+const BALL_RADIUS = 60;   // how big each ball is
+const BALL_SPEED = 1.2;   // pixels the ball moves left each frame (smaller = easier)
+const balls = [];         // every ball on screen, including cleared ones that are still floating away
+let activeBall = null;    // the ball the player needs to clear right now, null for none
+
+
 let kanjiStrokes = null; // the loaded kanji, one entry per stroke, null for nothing loaded yet
 let strokeIndex = 0;     // which stroke the player needs to draw next (0 = first stroke)
 const acceptedStrokes = []; // the player's correct strokes, saved so we can redraw them after clearing the wrong ones
@@ -85,9 +94,9 @@ function stop() {
 
     is_drawing = false;
 
-    if (kanjiStrokes === null || strokeIndex >= kanjiStrokes.length) 
+    if (kanjiStrokes === null || activeBall === null) 
     {
-        return;  // kanji not loaded, or already finished, so nothing to check
+        return;  // kanji not loaded, or no ball is waiting (ex: between kanji), so nothing to check
     }
 
     const result = checkStroke(points, kanjiStrokes[strokeIndex]);  // compare to the stroke we expect right now
@@ -96,21 +105,19 @@ function stop() {
     if (result.ok) 
     {
         acceptedStrokes.push(points.map(p => ({ x: p.x, y: p.y })));  // save a COPY, because points gets emptied on the next stroke
-        strokeIndex++;  // move on to the next stroke
-    }
+        activeBall.state = "cleared";  // ball turns green
+        activeBall = null;             // nothing to clear until the next ball spawns
+        strokeIndex++;                 // move on to the next stroke
 
+        if (strokeIndex < kanjiStrokes.length) 
+        {
+            spawnBall();  // more strokes left, so send in the next ball
+        } else {
+            console.log("kanji complete");  // all strokes done
+            setTimeout(resetKanji, 800);    // wait a moment so you can see it finished, then start over
+        }
+    }
     redrawPlayerCanvas();  // wrong strokes disappear, right ones stay
-    showPreview();         // update which stroke is highlighted
-
-    if (strokeIndex === kanjiStrokes.length) {  // all strokes done
-        console.log("kanji complete");
-        setTimeout(() => {  // wait a moment so you can see the finished kanji, then start over
-            strokeIndex = 0;
-            acceptedStrokes.length = 0;  // empty the saved strokes
-            redrawPlayerCanvas();
-            showPreview();
-        }, 800);
-    }
 }
 
 // Gets brushstroke length number from any array with n points
@@ -285,6 +292,7 @@ function checkStroke(rawPoints, expected) {
         cx += p.x;  // add up all the x's
         cy += p.y;  // add up all the y's
     }
+
     const px = cx / resampled.length / canvas.width;   // average x as 0 to 1, so it matches the kanji's center numbers
     const py = cy / resampled.length / canvas.height;  // same for y
     const pos = Math.hypot(px - expected.center.x, py - expected.center.y);  // how far the player's stroke is from where it should be
@@ -300,17 +308,20 @@ function drawKanji(c, strokes, current, x, y, size, showFuture = true) {
     const scale = size / KVG_SIZE;  // how much to shrink or grow the kanji to fit the size we want
     c.lineCap = "round";   // round ends on the lines
     c.lineJoin = "round";  // round corners
+    
     strokes.forEach((s, i) => {  // go through each stroke, i is its number
         if (i > current && !showFuture) return;  // skip future strokes if we don't want them shown
         if (i < current)        { c.strokeStyle = "black";   c.lineWidth = 3; c.globalAlpha = 1; }     // already done: solid black
         else if (i === current) { c.strokeStyle = "crimson"; c.lineWidth = 6; c.globalAlpha = 1; }     // draw this one now: bold red
         else                    { c.strokeStyle = "black";   c.lineWidth = 3; c.globalAlpha = 0.15; }  // not yet: very see-through
         c.beginPath();  // start a new line
+        
         s.draw.forEach((p, k) => {  // go through each point of the stroke
             const px = x + p.x * scale;  // move and resize the point to fit the canvas
             const py = y + p.y * scale;
             if (k === 0) c.moveTo(px, py); else c.lineTo(px, py);  // first point: start there, the rest: connect with a line
         });
+
         c.stroke();  // draw the line for real
     });
     c.globalAlpha = 1;  // set see-through back to normal so other drawing isn't faint
@@ -324,26 +335,77 @@ function redrawPlayerCanvas() {
     context.lineWidth = draw_width;
     context.lineCap = "round";
     context.lineJoin = "round";
+
     for (const stroke of acceptedStrokes) {  // go through each saved correct stroke
         context.beginPath();
+        
         stroke.forEach((p, i) => {
             if (i === 0) context.moveTo(p.x, p.y); else context.lineTo(p.x, p.y);  // start at the first point, then connect the rest
         });
+
         context.stroke();
     }
 }
 
-// Temporary helper canvas that shows the kanji so we can see which stroke to draw (the balls will replace this later)
-const previewCanvas = document.getElementById("previewCanvas");
-const previewContext = previewCanvas.getContext("2d");
+// Makes a new ball for the stroke the player needs next, starting just off the right edge
+function spawnBall() {
+    const ball = {
+        x: gameCanvas.width + BALL_RADIUS,  // start just outside the right side so it floats in
+        y: gameCanvas.height / 2,           // middle of the canvas going up and down
+        strokeNum: strokeIndex,             // which stroke this ball is asking for (0 = first)
+        state: "waiting"                    // waiting = red, cleared = green
+    };
 
-function showPreview() {
-    if (kanjiStrokes === null) return;  // nothing loaded yet, nothing to show
-    previewContext.fillStyle = "ivory";  // clear it first
-    previewContext.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
-    drawKanji(previewContext, kanjiStrokes, strokeIndex, 0, 0, previewCanvas.width, true);  // draw the whole kanji, with the current stroke highlighted
+    balls.push(ball);   // add to the list so the game loop moves and draws it
+    activeBall = ball;  // this is the one the player has to clear now
 }
 
+// Starts the kanji over from the first stroke (used after finishing it or after missing a ball)
+function resetKanji() {
+    strokeIndex = 0;             // back to the first stroke
+    acceptedStrokes.length = 0;  // empty the saved strokes
+    redrawPlayerCanvas();        // clear the player's canvas
+    balls.length = 0;            // remove all old balls
+    spawnBall();                 // send in the first ball again
+}
+
+// Runs every frame: moves the balls, draws them, and checks if the player missed one
+function gameLoop() {
+    gameContext.fillStyle = "ivory";  // clear the whole canvas each frame
+    gameContext.fillRect(0, 0, gameCanvas.width, gameCanvas.height);
+
+    for (const ball of balls) {
+        ball.x -= BALL_SPEED;  // move left a little
+
+        gameContext.beginPath();  // draw the ball circle
+        gameContext.arc(ball.x, ball.y, BALL_RADIUS, 0, Math.PI * 2);
+        gameContext.fillStyle = (ball.state === "cleared") ? "#d8f5d8" : "#fff";  // light green if cleared, white if not
+        gameContext.fill();
+        gameContext.lineWidth = 5;
+        gameContext.strokeStyle = (ball.state === "cleared") ? "green" : "crimson";  // green = clear!, red = still waiting
+        gameContext.stroke();
+
+        const size = BALL_RADIUS * 1.5;  // the kanji picture is a little smaller than the ball so it fits inside
+        drawKanji(gameContext, kanjiStrokes, ball.strokeNum, ball.x - size / 2, ball.y - size / 2, size, true);  // true = later strokes show faint, false = hide them
+    }
+
+    // Take out balls that floated off the left side so the list doesn't grow forever
+    for (let i = balls.length - 1; i >= 0; i--) {  // go backwards so removing one doesn't skip the next
+        if (balls[i].x < -BALL_RADIUS) 
+        {
+            balls.splice(i, 1);
+        }
+    }
+
+    // If the waiting ball reached the left edge, the player missed it, so start the kanji over
+    if (activeBall !== null && activeBall.x - BALL_RADIUS < 0) 
+    {
+        console.log("missed a ball, starting over");
+        resetKanji();
+    }
+
+    requestAnimationFrame(gameLoop);  // ask the browser to run this again next frame
+}
 
 // Canvas event listeners
 canvas.addEventListener("pointerdown", start);  // Touch the screen, run function start
@@ -352,4 +414,8 @@ canvas.addEventListener("pointerup", stop);  // Stop when touch released from sc
 canvas.addEventListener("pointercancel", stop);  // Run function stop also for when touch screen gets interrupted for some reason
 
 
-loadKanji("二").then(strokes => { kanjiStrokes = strokes; showPreview(); });  // load the kanji, then show it. try 一 or 三 too
+loadKanji("二").then(strokes => {
+    kanjiStrokes = strokes;  // save the loaded kanji
+    spawnBall();             // send in the first ball
+    gameLoop();              // start the loop that moves and draws everything
+});
