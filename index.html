@@ -14,14 +14,29 @@
 <html lang="en">
    <head>
       <meta charset="utf-8">
-        <link rel="stylesheet" href="style.css">  <!-- link to css for appearance, styling -->
+      <link rel="icon" href="data:,">  <!-- empty icon so the browser stops asking for favicon.ico -->
+      <link rel="stylesheet" href="style.css">  <!-- link to css for appearance, styling -->
    </head>
 
    <body>
+      <div id="homeScreen" class="screen">
+        <h1>Kanji Game</h1>
+        <button id="playBtn">Play</button>
+        <button id="dictBtn">Dictionary</button>
+      </div>
 
-    <canvas id="gameCanvas" width="600" height="200"></canvas>
-    <canvas id="drawingCanvas"></canvas>
-    <script src="kanji-game.js"></script>  <!-- load, link to the .js file -->
-         
+      <div id="gameScreen" class="screen hidden">
+        <button id="gameHomeBtn">Home</button>
+        <canvas id="gameCanvas" width="600" height="200"></canvas>
+        <canvas id="drawingCanvas"></canvas>
+      </div>
+
+      <div id="dictScreen" class="screen hidden">
+        <button id="dictHomeBtn">Home</button>
+        <p id="dictCount"></p>
+        <div id="dictGrid"></div>
+      </div>
+
+      <script src="kanji-game.js"></script>  <!-- load, link to the .js file, last so everything above exists first -->
    </body>
 </html>

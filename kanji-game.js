@@ -30,7 +30,7 @@ const SPEED_UP = 0.3;      // how much faster the balls get each level
 
 let lives = 3;             // how many misses are allowed
 let level = 1;             // goes up each time you finish the whole list
-let gameState = "playing"; // "playing" or "gameover"
+let gameState = "paused";  // "paused" (on a menu), "playing", or "gameover"
 let flashFrames = 0;       // frames left to show the red flash after a wrong stroke, 0 = no flash
 
 const BALL_RADIUS = 60;   // how big each ball is
@@ -50,6 +50,21 @@ context.fillRect(0, 0, canvas.width, canvas.height);
 let brush_color = "black";
 let draw_width = 4;
 let is_drawing = false;  // set initially to false
+
+// Player progress, info
+let score = 0;             // points this game
+let unlocked = new Set();  // the kanji the player has finished, a Set so the same kanji can't be added twice
+let kanjiReady = false;    // true once every kanji file has loaded, so Play can't be pressed too early
+
+// Get the saved unlocked kanji from the last time the game was played (try/catch in case storage is blocked)
+try {
+    const saved = localStorage.getItem("kanjiUnlocked");
+    if (saved) {
+        unlocked = new Set(JSON.parse(saved));  // saved text turns back into a list, then into a Set
+    }
+} catch (e) {
+    console.log("could not read saved kanji");
+}
 
 // Get position where mouse is inside canvas
 function getPos(event) {
@@ -107,21 +122,27 @@ function stop() {
     const result = checkStroke(points, kanjiStrokes[strokeIndex]);  // compare to the stroke we expect right now
     console.log(KANJI_LIST[kanjiNum], "stroke", strokeIndex + 1, "- shape:", result.shape.toFixed(3), "pos:", result.pos.toFixed(3), result.ok ? "ACCEPTED" : "rejected");  // which kanji and stroke, then the numbers
 
-    if (result.ok) {
+    if (result.ok) 
+    {
         acceptedStrokes.push(points.map(p => ({ x: p.x, y: p.y })));  // save a COPY, because points gets emptied on the next stroke
         activeBall.state = "cleared";  // ball turns green
         activeBall = null;             // nothing to clear until the next ball spawns
         strokeIndex++;                 // move on to the next stroke
+        score += 10;                   // 10 points for every correct stroke
 
-        if (strokeIndex < kanjiStrokes.length) {
+        if (strokeIndex < kanjiStrokes.length) 
+        {
             spawnBall();  // more strokes left, so send in the next ball
         } else {
-            console.log("kanji complete");     // all strokes done
-            setTimeout(nextKanji, 800);        // wait a moment so you can see it finished, then the next kanji
+            console.log("kanji complete");  // all strokes done
+            score += 50 * level;            // bonus for finishing the whole kanji, bigger on higher levels
+            unlocked.add(KANJI_LIST[kanjiNum]);  // add this kanji to the unlocked list
+            saveUnlocked();                      // remember it for next time
+            setTimeout(nextKanji, 800);          // wait a moment so you can see it finished, then the next kanji
         }
     } else {
-        flashFrames = 15;  // wrong stroke, so flash red for 15 frames (about a quarter second)
-    }
+            flashFrames = 15;  // wrong stroke, so flash red for 15 frames (about a quarter second)
+        }
     redrawPlayerCanvas();  // wrong strokes disappear, right ones stay
 }
 
@@ -283,6 +304,21 @@ async function loadKanji(ch) {
     });
 }
 
+// Loads every kanji in the list, and drops any whose file is missing so the game doesn't crash
+async function loadAllKanji() {
+    const loaded = [];  // the kanji that loaded fine
+    for (const ch of KANJI_LIST) {
+        const strokes = await loadKanji(ch);  // wait for each file
+        if (strokes === null) {
+            console.error("Skipping", ch, "because its file did not load");  // tells you which file name to fix
+        } else {
+            kanjiLibrary[ch] = strokes;  // save it under its character
+            loaded.push(ch);             // keep it in the list
+        }
+    }
+    KANJI_LIST = loaded;  // from now on the game only uses the ones that loaded
+}
+
 // Checks if the player's stroke matches the stroke we expect
 function checkStroke(rawPoints, expected) {
     const resampled = resample(rawPoints, N);  // same first step as before, N evenly spaced points
@@ -408,6 +444,8 @@ function restartGame() {
     level = 1;
     kanjiNum = 0;
     gameState = "playing";
+    score = 0;  // new game, new score
+    gameState = "playing";
     startKanji();
 }
 
@@ -456,7 +494,7 @@ function gameLoop() {
     gameContext.fillStyle = "black";
     gameContext.font = "20px sans-serif";
     gameContext.textAlign = "left";
-    gameContext.fillText("Lives: " + "♥".repeat(lives) + "   Level " + level, 10, 26);
+    gameContext.fillText("Lives: " + "♥".repeat(lives) + "   Level " + level + "   Score " + score, 10, 26);
 
     // Game over screen on top of everything
     if (gameState === "gameover") {
@@ -473,6 +511,90 @@ function gameLoop() {
     requestAnimationFrame(gameLoop);  // ask the browser to run this again next frame
 }
 
+// Saves the unlocked kanji in the browser so they are still there next time
+function saveUnlocked() {
+    try {
+        localStorage.setItem("kanjiUnlocked", JSON.stringify([...unlocked]));  // a Set can't be saved directly, so turn it into a list first
+    } catch (e) {
+        console.log("could not save kanji");
+    }
+}
+
+// The three screens, so we can show one and hide the others
+const screens = {
+    home: document.getElementById("homeScreen"),
+    game: document.getElementById("gameScreen"),
+    dict: document.getElementById("dictScreen")
+};
+
+// Shows one screen and hides the other two
+function showScreen(name) {
+    for (const key in screens) {
+        screens[key].classList.add("hidden");  // hide everything first
+    }
+    screens[name].classList.remove("hidden");  // then show the one we want
+
+    if (name !== "game") {
+        gameState = "paused";  // leaving the game freezes it so balls don't keep moving and costing lives
+    }
+    if (name === "dict") {
+        buildDictionary();  // remake the list every time so it has the latest unlocked kanji
+    }
+}
+
+// Fills the dictionary page with a card for every kanji: the drawing if unlocked, a ? if not
+function buildDictionary() {
+    const grid = document.getElementById("dictGrid");
+    grid.innerHTML = "";  // empty the old cards first
+
+    for (const ch of KANJI_LIST) {
+        const card = document.createElement("div");  // one card
+        card.className = "card";
+
+        if (unlocked.has(ch)) {
+            const c = document.createElement("canvas");  // a small canvas to draw the kanji on
+            c.width = 80;
+            c.height = 80;
+            const strokes = kanjiLibrary[ch];
+            drawKanji(c.getContext("2d"), strokes, strokes.length, 0, 0, 80);  // current = number of strokes, so every stroke counts as finished and draws solid black
+            card.appendChild(c);
+
+            const label = document.createElement("div");
+            label.textContent = strokes.length + " strokes";  // small label under the drawing
+            card.appendChild(label);
+        } else {
+            card.classList.add("locked");  // faded card
+            card.textContent = "?";
+        }
+        grid.appendChild(card);
+    }
+
+    // Count above the cards, ex: Unlocked 3 / 10
+    let count = 0;
+    for (const ch of KANJI_LIST) {
+        if (unlocked.has(ch)) count++;
+    }
+    document.getElementById("dictCount").textContent = "Unlocked " + count + " / " + KANJI_LIST.length;
+}
+
+
+// Menu buttons
+document.getElementById("playBtn").addEventListener("click", function () {
+    if (!kanjiReady) return;  // files still loading, so ignore the click
+    showScreen("game");
+    restartGame();  // brand new game every time Play is pressed
+});
+document.getElementById("dictBtn").addEventListener("click", function () {
+    showScreen("dict");
+});
+document.getElementById("gameHomeBtn").addEventListener("click", function () {
+    showScreen("home");
+});
+document.getElementById("dictHomeBtn").addEventListener("click", function () {
+    showScreen("home");
+});
+
+
 // Canvas event listeners
 canvas.addEventListener("pointerdown", start);  // Touch the screen, run function start
 canvas.addEventListener("pointermove", draw);  // Start function draw when the pointer start moving
@@ -487,22 +609,10 @@ gameCanvas.addEventListener("click", function () {
     }
 });
 
-// Loads every kanji in the list, and drops any whose file is missing so the game doesn't crash
-async function loadAllKanji() {
-    const loaded = [];  // the kanji that loaded fine
-    for (const ch of KANJI_LIST) {
-        const strokes = await loadKanji(ch);  // wait for each file
-        if (strokes === null) {
-            console.error("Skipping", ch, "because its file did not load");  // tells you which file name to fix
-        } else {
-            kanjiLibrary[ch] = strokes;  // save it under its character
-            loaded.push(ch);             // keep it in the list
-        }
-    }
-    KANJI_LIST = loaded;  // from now on the game only uses the ones that loaded
-}
 
-loadAllKanji().then(() => {  // load every kanji first, then begin
-    startKanji();            // pick the first kanji and send in the first ball
-    gameLoop();              // start the loop that moves and draws everything
+// Load every kanji, then show the home screen (the game itself starts when Play is pressed)
+loadAllKanji().then(() => {
+    kanjiReady = true;
+    gameLoop();         // the loop always runs, but nothing moves unless gameState is "playing"
+    showScreen("home");
 });

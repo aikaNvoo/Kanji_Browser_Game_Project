@@ -13,9 +13,47 @@ Purpose: For styling, appearance of the browser game
   background-color: ivory;
   position: fixed;
   bottom: 20px;
-  left: 50%;  
+  left: 50%;
   transform: translateX(-50%);
   touch-action: none;
+  width: 150px;             /* same as canvas.width in the js, so it stays a square */
+  height: 150px;            /* same as canvas.height */
+  box-sizing: content-box;  /* the green border sits outside the 150 by 150 so it doesn't squeeze the drawing area */
 }
 
+/* Styling the canvas for the kanjis to float through */
+#gameCanvas { 
+  width: 600px; 
+  height: 200px; 
+  display: block; 
+} 
+
 /* TODO: add grid lines in: 十 mark */
+
+/* Hides a screen completely */
+.hidden { 
+  display: none; 
+}
+
+/* Cards sit in rows and wrap to the next line */
+#dictGrid { 
+  display: flex; 
+  flex-wrap: wrap;
+  gap: 10px; 
+}
+
+.card { 
+  width: 90px; 
+  height: 120px; 
+  border: 2px solid #444; 
+  border-radius: 8px; 
+  text-align: center; 
+  background: ivory; 
+}
+
+/* faded card with a big question mark */
+.card.locked { 
+  opacity: 0.4; 
+  font-size: 48px; 
+  line-height: 120px; 
+}
