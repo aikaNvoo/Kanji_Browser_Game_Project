@@ -25,17 +25,32 @@ const POS_MAX = 0.25;    // how far off the position is allowed to be, as a frac
 let KANJI_LIST = ["一", "十", "人", "二", "三", "川", "山", "日", "木", "火"];  // easy (few strokes) to harder, only the ones whose svg files load will stay in the list
 const kanjiLibrary = {};   // all loaded kanji, looked up by the character, ex: kanjiLibrary["二"]
 let kanjiNum = 0;          // which kanji in KANJI_LIST we are on right now (0 = the first one)
-const BASE_SPEED = 1.0;    // how fast balls move on level 1, smaller = easier
-const SPEED_UP = 0.3;      // how much faster the balls get each level
 
 let lives = 3;             // how many misses are allowed
 let level = 1;             // goes up each time you finish the whole list
 let gameState = "paused";  // "paused" (on a menu), "playing", or "gameover"
 let flashFrames = 0;       // frames left to show the red flash after a wrong stroke, 0 = no flash
 
-const BALL_RADIUS = 60;   // how big each ball is
 const balls = [];         // every ball on screen, including cleared ones that are still floating away
-let activeBall = null;    // the ball the player needs to clear right now, null for none
+
+// Ball and game strip settings
+const GAME_HEIGHT = 200;   // how tall the see-through strip is where the balls float (pixels)
+const BALL_RADIUS = 60;    // how big each ball is (pixels)
+const BALL_SPACING = 220;  // gap between one ball and the next, measured center to center (pixels)
+const BASE_SPEED = 2.5;    // how fast balls move on level 1, in pixels per frame (bigger = faster)
+const SPEED_UP = 0.4;      // how much faster balls get each level
+let nextSpawnStroke = 0;   // which stroke's ball gets sent in next (0 = first stroke)
+
+// Makes the ball strip as wide as the browser window, from the left wall to the right wall
+function resizeGameCanvas() {
+    gameCanvas.width = window.innerWidth;     // the drawing size
+    gameCanvas.height = GAME_HEIGHT;
+    gameCanvas.style.width = window.innerWidth + "px";  // the shown size, same as the drawing size so nothing stretches
+    gameCanvas.style.height = GAME_HEIGHT + "px";
+}
+
+resizeGameCanvas();                                   // do it once at the start
+window.addEventListener("resize", resizeGameCanvas);  // and again if the window size changes
 
 let kanjiStrokes = null; // the loaded kanji, one entry per stroke, null for nothing loaded yet
 let strokeIndex = 0;     // which stroke the player needs to draw next (0 = first stroke)
@@ -55,7 +70,6 @@ let is_drawing = false;  // set initially to false
 let score = 0;             // points this game
 let unlocked = new Set();  // the kanji the player has finished, a Set so the same kanji can't be added twice
 let kanjiReady = false;    // true once every kanji file has loaded, so Play can't be pressed too early
-
 // Get the saved unlocked kanji from the last time the game was played (try/catch in case storage is blocked)
 try {
     const saved = localStorage.getItem("kanjiUnlocked");
@@ -107,43 +121,6 @@ function draw(event) {
     context.lineTo(pos.x, pos.y);  // follow, extend the line
     context.stroke();  // actually draw in visible stroke
     points.push(pos);      // push in the position                          
-}
-
-// Stop when drawing is false, and check the stroke the player just drew
-function stop() {
-    if (is_drawing === false) {
-        return;  // return nothing if drawing no more
-    }
-    is_drawing = false;
-    if (gameState !== "playing" || kanjiStrokes === null || activeBall === null) {
-        return;  // game over, kanji not loaded, or no ball waiting, so nothing to check
-    }
-
-    const result = checkStroke(points, kanjiStrokes[strokeIndex]);  // compare to the stroke we expect right now
-    console.log(KANJI_LIST[kanjiNum], "stroke", strokeIndex + 1, "- shape:", result.shape.toFixed(3), "pos:", result.pos.toFixed(3), result.ok ? "ACCEPTED" : "rejected");  // which kanji and stroke, then the numbers
-
-    if (result.ok) 
-    {
-        acceptedStrokes.push(points.map(p => ({ x: p.x, y: p.y })));  // save a COPY, because points gets emptied on the next stroke
-        activeBall.state = "cleared";  // ball turns green
-        activeBall = null;             // nothing to clear until the next ball spawns
-        strokeIndex++;                 // move on to the next stroke
-        score += 10;                   // 10 points for every correct stroke
-
-        if (strokeIndex < kanjiStrokes.length) 
-        {
-            spawnBall();  // more strokes left, so send in the next ball
-        } else {
-            console.log("kanji complete");  // all strokes done
-            score += 50 * level;            // bonus for finishing the whole kanji, bigger on higher levels
-            unlocked.add(KANJI_LIST[kanjiNum]);  // add this kanji to the unlocked list
-            saveUnlocked();                      // remember it for next time
-            setTimeout(nextKanji, 800);          // wait a moment so you can see it finished, then the next kanji
-        }
-    } else {
-            flashFrames = 15;  // wrong stroke, so flash red for 15 frames (about a quarter second)
-        }
-    redrawPlayerCanvas();  // wrong strokes disappear, right ones stay
 }
 
 // Gets brushstroke length number from any array with n points
@@ -388,36 +365,42 @@ function redrawPlayerCanvas() {
     }
 }
 
-// Makes a new ball for the stroke the player needs next, starting just off the right edge
+// How fast the balls move right now, faster on higher levels
+function currentSpeed() {
+    return BASE_SPEED + (level - 1) * SPEED_UP;  // ex: level 1 = 1.0, level 2 = 1.3, level 3 = 1.6
+}
+
+// Sends in a ball for the next stroke that hasn't been sent yet, starting just off the right edge
 function spawnBall() {
     const ball = {
         x: gameCanvas.width + BALL_RADIUS,  // start just outside the right side so it floats in
-        y: gameCanvas.height / 2,           // middle of the canvas going up and down
-        strokeNum: strokeIndex,             // which stroke this ball is asking for (0 = first)
+        y: gameCanvas.height / 2,           // middle of the strip going up and down
+        strokeNum: nextSpawnStroke,         // which stroke this ball is asking for (0 = first)
         state: "waiting"                    // waiting = red, cleared = green
     };
 
     balls.push(ball);   // add to the list so the game loop moves and draws it
-    activeBall = ball;  // this is the one the player has to clear now
+    nextSpawnStroke++;  // next ball will ask for the next stroke
 }
 
-// How fast the balls move right now, faster on higher levels
-function currentSpeed() {
-    return BASE_SPEED + (level - 1) * SPEED_UP;  // ex: level 1 = 1.0, level 2 = 1.3, level 3 = 1.6
+// Finds the ball the player has to clear right now: the waiting ball for the stroke we need next (null if it hasn't floated in yet)
+function getActiveBall() {
+    return balls.find(b => b.strokeNum === strokeIndex && b.state === "waiting") || null;
 }
 
 // Starts the current kanji from its first stroke (used for a new kanji and after losing a life)
 function startKanji() {
     kanjiStrokes = kanjiLibrary[KANJI_LIST[kanjiNum]];  // pick this kanji's strokes out of the library
     strokeIndex = 0;             // back to the first stroke
+    nextSpawnStroke = 0;         // the first ball gets sent in again
     acceptedStrokes.length = 0;  // empty the saved strokes
     redrawPlayerCanvas();        // clear the player's canvas
-    balls.length = 0;            // remove all old balls
-    spawnBall();                 // send in the first ball
+    balls.length = 0;            // remove all old balls (the game loop sends in the new ones)
 }
 
 // Moves on to the next kanji in the list, and goes up a level after the last one
 function nextKanji() {
+    if (gameState !== "playing") return;  // player left the game during the pause, so don't start anything
     kanjiNum++;
     if (kanjiNum >= KANJI_LIST.length) {  // went past the last kanji
         kanjiNum = 0;                     // back to the first one
@@ -432,10 +415,47 @@ function loseLife() {
     console.log("missed a ball, lives left:", lives);
     if (lives <= 0) {
         gameState = "gameover";  // the game loop stops moving balls
-        activeBall = null;       // nothing to clear anymore
     } else {
         startKanji();            // still alive, so try the same kanji again
     }
+}
+
+// Stop when drawing is false, and check the stroke the player just drew
+function stop() {
+    if (is_drawing === false) {
+        return;  // return nothing if drawing no more
+    }
+    is_drawing = false;
+    if (gameState !== "playing" || kanjiStrokes === null) {
+        return;  // game over or paused, or kanji not loaded, so nothing to check
+    }
+
+    const active = getActiveBall();  // the ball for the stroke we need
+    if (active === null) {
+        redrawPlayerCanvas();  // its ball hasn't floated in yet (or the kanji is done), so wipe the line
+        return;
+    }
+
+    const result = checkStroke(points, kanjiStrokes[strokeIndex]);  // compare to the stroke we expect right now
+    console.log(KANJI_LIST[kanjiNum], "stroke", strokeIndex + 1, "- shape:", result.shape.toFixed(3), "pos:", result.pos.toFixed(3), result.ok ? "ACCEPTED" : "rejected");
+
+    if (result.ok) {
+        acceptedStrokes.push(points.map(p => ({ x: p.x, y: p.y })));  // save a COPY, because points gets emptied on the next stroke
+        active.state = "cleared";  // ball turns green
+        strokeIndex++;             // now we need the next stroke (its ball is already on the way, or coming)
+        score += 10;               // 10 points for every correct stroke
+
+        if (strokeIndex >= kanjiStrokes.length) {  // that was the last stroke
+            console.log("kanji complete");
+            score += 50 * level;                   // bonus for finishing the whole kanji, bigger on higher levels
+            unlocked.add(KANJI_LIST[kanjiNum]);    // add this kanji to the unlocked list
+            saveUnlocked();                        // remember it for next time
+            setTimeout(nextKanji, 800);            // wait a moment so you can see it finished, then the next kanji
+        }
+    } else {
+        flashFrames = 15;  // wrong stroke, so flash red for 15 frames (about a quarter second)
+    }
+    redrawPlayerCanvas();  // wrong strokes disappear, right ones stay
 }
 
 // Starts a brand new game from the beginning
@@ -443,25 +463,31 @@ function restartGame() {
     lives = 3;
     level = 1;
     kanjiNum = 0;
-    gameState = "playing";
     score = 0;  // new game, new score
     gameState = "playing";
     startKanji();
 }
 
-// Runs every frame: moves the balls, draws everything, and checks if the player missed one
+// Runs every frame: sends in balls at a steady pace, moves them, draws everything, and checks if the player missed one
 function gameLoop() {
-    gameContext.fillStyle = "ivory";  // clear the whole canvas each frame
-    gameContext.fillRect(0, 0, gameCanvas.width, gameCanvas.height);
+    gameContext.clearRect(0, 0, gameCanvas.width, gameCanvas.height);  // wipe the strip to see-through (no background color)
+
+    // Send in the next ball once the last one has moved far enough away, so the spacing stays the same no matter what the player does
+    if (gameState === "playing" && kanjiStrokes !== null && nextSpawnStroke < kanjiStrokes.length) {
+        const last = balls[balls.length - 1];  // the most recently sent ball (undefined if there are none)
+        if (last === undefined || last.x <= gameCanvas.width + BALL_RADIUS - BALL_SPACING) {
+            spawnBall();
+        }
+    }
 
     for (const ball of balls) {
         if (gameState === "playing") {
-            ball.x -= currentSpeed();  // move left a little, but freeze when the game is over
+            ball.x -= currentSpeed();  // move left a little, but freeze when paused or game over
         }
 
         gameContext.beginPath();  // draw the ball circle
         gameContext.arc(ball.x, ball.y, BALL_RADIUS, 0, Math.PI * 2);
-        gameContext.fillStyle = (ball.state === "cleared") ? "#d8f5d8" : "#fff";  // light green if cleared, white if not
+        gameContext.fillStyle = (ball.state === "cleared") ? "rgba(216, 245, 216, 0.85)" : "rgba(255, 255, 255, 0.85)";  // see-through light green or white (last number = how see-through, 0 = invisible, 1 = solid)
         gameContext.fill();
         gameContext.lineWidth = 5;
         gameContext.strokeStyle = (ball.state === "cleared") ? "green" : "crimson";  // green = clear!, red = still waiting
@@ -478,8 +504,9 @@ function gameLoop() {
         }
     }
 
-    // If the waiting ball reached the left edge, the player missed it
-    if (gameState === "playing" && activeBall !== null && activeBall.x - BALL_RADIUS < 0) {
+    // If the ball we need reached the left wall, the player missed it
+    const active = getActiveBall();
+    if (gameState === "playing" && active !== null && active.x - BALL_RADIUS < 0) {
         loseLife();
     }
 
@@ -490,11 +517,11 @@ function gameLoop() {
         flashFrames--;
     }
 
-    // Lives and level in the top left corner
-    gameContext.fillStyle = "black";
-    gameContext.font = "20px sans-serif";
+    // Lives, level, and score in the top left corner of the strip
+    gameContext.fillStyle = "cyan";          // text color
+    gameContext.font = "35px sans-serif";               // size and font
     gameContext.textAlign = "left";
-    gameContext.fillText("Lives: " + "♥".repeat(lives) + "   Level " + level + "   Score " + score, 10, 26);
+    gameContext.fillText("Lives: " + "♥".repeat(lives) + "   Level " + level + "   Score " + score, 16, 28);  // last two numbers are x and y, a smaller y moves it up
 
     // Game over screen on top of everything
     if (gameState === "gameover") {
@@ -533,6 +560,9 @@ function showScreen(name) {
         screens[key].classList.add("hidden");  // hide everything first
     }
     screens[name].classList.remove("hidden");  // then show the one we want
+
+    document.body.classList.remove("bg-home", "bg-game", "bg-dict");  // take off the old background class
+    document.body.classList.add("bg-" + name);                        // add the one for this screen like "bg-dict"
 
     if (name !== "game") {
         gameState = "paused";  // leaving the game freezes it so balls don't keep moving and costing lives

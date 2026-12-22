@@ -21,18 +21,87 @@ Purpose: For styling, appearance of the browser game
   box-sizing: content-box;  /* the green border sits outside the 150 by 150 so it doesn't squeeze the drawing area */
 }
 
-/* Styling the canvas for the kanjis to float through */
-#gameCanvas { 
-  width: 600px; 
-  height: 200px; 
-  display: block; 
-} 
+/* The see-through strip the balls float through, full width, a bit above the middle of the screen */
+#gameCanvas {
+  position: fixed;
+  left: 0;
+  top: 40%;                    
+  transform: translateY(-50%);   /* centers the strip on that line */
+  /* width and height are set by resizeGameCanvas in the js */
+}
+
+/* hides a screen completely (!important so the home screen's display:flex below can't override it) */
+.hidden {
+  display: none !important;
+}
+
+/* home screen: everything centered in the middle of the window */
+#homeScreen {
+  position: fixed;
+  inset: 0;                    /* stretch to all four edges */
+  display: flex;
+  flex-direction: column;      /* stack the title and buttons going down */
+  align-items: center;         /* centered left to right */
+  justify-content: center;     /* centered top to bottom */
+  gap: 16px;                   /* space between the items */
+}
+
+#homeScreen h1 {
+  font-size: 56px;
+  color: cyan;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);  /* dark glow so the title reads over the picture */
+  margin: 0 0 1px;
+
+}
+
+#homeScreen h2 {
+  font-size: 40px;
+  color: cyan;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);  /* dark glow so the title reads over the picture */
+  margin: 0 0 25px;
+}
+
+h1 + h2 {
+  margin-top: 0;
+}
+
+#homeScreen button {
+  font-size: 20px;
+  padding: 12px 32px;
+  min-width: 220px;
+}
 
 /* TODO: add grid lines in: 十 mark */
 
-/* Hides a screen completely */
-.hidden { 
-  display: none; 
+/* settings both background images share */
+body {
+  font-family: "Georgia", sans-serif;  /* the font for the whole page, title and buttons included. */
+  background-repeat: no-repeat;
+  background-position: center;
+  background-attachment: fixed;
+  background-size: cover;
+}
+
+/* bg image for home page */
+body.bg-home {
+  background-image: url("Background-images/beautiful-garden-autumn-enkoji-temple-kyoto-japan.jpg");
+}
+
+/* bg image for game mode page */
+body.bg-game {
+  background-image: url("Background-images/beautiful-garden-autumn-enkoji-temple-kyoto-japan.jpg");  /* same as home for now, swap it later if you want */
+}
+
+/* bg image for dictionay page */
+body.bg-dict {
+  background-image: url("Background-images/colorful-leaves-autumn-park-japan.jpg");
+}
+
+/* for the unlocked #/10 kanjis */
+#dictCount {
+  color: white;                                /* change to any color, ex: lightskyblue or #cfe8ff */
+  font-size: 22px;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);   /* dark glow so it reads over the picture */
 }
 
 /* Cards sit in rows and wrap to the next line */
@@ -56,4 +125,19 @@ Purpose: For styling, appearance of the browser game
   opacity: 0.4; 
   font-size: 48px; 
   line-height: 120px; 
+}
+
+
+/* all buttons: same font as the page, no border, see-through, rounded */
+button {
+  font-family: inherit;                  /* buttons ignore the page font unless you tell them to copy it */
+  border: none;                          /* no border */
+  background: rgba(255, 255, 255, 0.65); /* white, 65% solid (last number: 0 = invisible, 1 = solid) */
+  color: #222;                           /* text color */
+  border-radius: 14px;                   /* rounder corners, bigger number = rounder */
+  cursor: pointer;                       /* hand cursor when hovering */
+  transition: background 0.2s;           /* smooth color change on hover */
+}
+button:hover {
+  background: rgba(255, 255, 255, 0.9);  /* a bit more solid when the mouse is over it */
 }
