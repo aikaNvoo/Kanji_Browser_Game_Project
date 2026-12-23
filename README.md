@@ -20,3 +20,7 @@ the canvas like the green scroll.
 Put nice background music too. calm, chill vibe.
 
 doujo, where you can practice kanji! keep your favorite one.
+
+
+I built this to help with my receding lack of practicing and forgetting how to write the kanjis, when i need it to remember for small moments.
+

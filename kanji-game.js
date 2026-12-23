@@ -4,7 +4,11 @@ Major: Computer Science
 Creation date: Dec 5, 2026
 Due date: Dec 28, 2026
 Filename: kanji-game.js
-Purpose: Write here
+Purpose: Browser game for practicing kanji stroke order. Balls float across the screen,
+         each showing the next stroke to draw. The player draws it on the canvas, and the
+         game checks the stroke's shape and position against the expected stroke. Tracks
+         lives, levels, and score, and unlocks kanji in a dictionary as they are finished.
+Resources: KanjiVG (stroke data for each kanji, https://kanjivg.tagaini.net/)
 */
 
 "use strict";  // to catch mistakes in code
@@ -25,6 +29,8 @@ const POS_MAX = 0.25;    // how far off the position is allowed to be, as a frac
 let KANJI_LIST = ["一", "十", "人", "二", "三", "川", "山", "日", "木", "火"];  // easy (few strokes) to harder, only the ones whose svg files load will stay in the list
 const kanjiLibrary = {};   // all loaded kanji, looked up by the character, ex: kanjiLibrary["二"]
 let kanjiNum = 0;          // which kanji in KANJI_LIST we are on right now (0 = the first one)
+const KANJI_PER_LEVEL = 5;  // how many kanji you finish before the level goes up
+let kanjiDone = 0;          // how many kanji finished this game
 
 let lives = 3;             // how many misses are allowed
 let level = 1;             // goes up each time you finish the whole list
@@ -398,14 +404,22 @@ function startKanji() {
     balls.length = 0;            // remove all old balls (the game loop sends in the new ones)
 }
 
-// Moves on to the next kanji in the list, and goes up a level after the last one
+// Moves on to the next kanji in the list, and goes up a level every few kanji
 function nextKanji() {
-    if (gameState !== "playing") return;  // player left the game during the pause, so don't start anything
-    kanjiNum++;
-    if (kanjiNum >= KANJI_LIST.length) {  // went past the last kanji
-        kanjiNum = 0;                     // back to the first one
-        level++;                          // but now it's faster
+    if (gameState !== "playing") 
+    {
+        return;  // player left the game during the pause, so don't start anything
     }
+    
+    kanjiNum++;
+    kanjiDone++;  // one more kanji finished
+                                             
+    if (kanjiNum >= KANJI_LIST.length)  // if went past the last kanji
+    {                 
+        kanjiNum = 0;                                     // go back to the first one
+    }
+
+    level = 1 + Math.floor(kanjiDone / KANJI_PER_LEVEL);  // ex: 0 to 4 done = level 1, 5 to 9 done = level 2
     startKanji();
 }
 
@@ -413,6 +427,7 @@ function nextKanji() {
 function loseLife() {
     lives--;
     console.log("missed a ball, lives left:", lives);
+    
     if (lives <= 0) {
         gameState = "gameover";  // the game loop stops moving balls
     } else {
@@ -422,16 +437,20 @@ function loseLife() {
 
 // Stop when drawing is false, and check the stroke the player just drew
 function stop() {
-    if (is_drawing === false) {
+    if (is_drawing === false) 
+    {
         return;  // return nothing if drawing no more
     }
     is_drawing = false;
-    if (gameState !== "playing" || kanjiStrokes === null) {
+
+    if (gameState !== "playing" || kanjiStrokes === null) 
+    {
         return;  // game over or paused, or kanji not loaded, so nothing to check
     }
 
     const active = getActiveBall();  // the ball for the stroke we need
-    if (active === null) {
+    if (active === null) 
+    {
         redrawPlayerCanvas();  // its ball hasn't floated in yet (or the kanji is done), so wipe the line
         return;
     }
@@ -439,13 +458,15 @@ function stop() {
     const result = checkStroke(points, kanjiStrokes[strokeIndex]);  // compare to the stroke we expect right now
     console.log(KANJI_LIST[kanjiNum], "stroke", strokeIndex + 1, "- shape:", result.shape.toFixed(3), "pos:", result.pos.toFixed(3), result.ok ? "ACCEPTED" : "rejected");
 
-    if (result.ok) {
+    if (result.ok) 
+    {
         acceptedStrokes.push(points.map(p => ({ x: p.x, y: p.y })));  // save a COPY, because points gets emptied on the next stroke
         active.state = "cleared";  // ball turns green
         strokeIndex++;             // now we need the next stroke (its ball is already on the way, or coming)
         score += 10;               // 10 points for every correct stroke
 
-        if (strokeIndex >= kanjiStrokes.length) {  // that was the last stroke
+        if (strokeIndex >= kanjiStrokes.length)  // that was the last stroke
+        {  
             console.log("kanji complete");
             score += 50 * level;                   // bonus for finishing the whole kanji, bigger on higher levels
             unlocked.add(KANJI_LIST[kanjiNum]);    // add this kanji to the unlocked list
@@ -464,6 +485,7 @@ function restartGame() {
     level = 1;
     kanjiNum = 0;
     score = 0;  // new game, new score
+    kanjiDone = 0;  // new game, nothing finished yet
     gameState = "playing";
     startKanji();
 }
@@ -473,9 +495,11 @@ function gameLoop() {
     gameContext.clearRect(0, 0, gameCanvas.width, gameCanvas.height);  // wipe the strip to see-through (no background color)
 
     // Send in the next ball once the last one has moved far enough away, so the spacing stays the same no matter what the player does
-    if (gameState === "playing" && kanjiStrokes !== null && nextSpawnStroke < kanjiStrokes.length) {
+    if (gameState === "playing" && kanjiStrokes !== null && nextSpawnStroke < kanjiStrokes.length) 
+    {
         const last = balls[balls.length - 1];  // the most recently sent ball (undefined if there are none)
-        if (last === undefined || last.x <= gameCanvas.width + BALL_RADIUS - BALL_SPACING) {
+        if (last === undefined || last.x <= gameCanvas.width + BALL_RADIUS - BALL_SPACING) 
+        {
             spawnBall();
         }
     }
@@ -499,19 +523,22 @@ function gameLoop() {
 
     // Take out balls that floated off the left side so the list doesn't grow forever
     for (let i = balls.length - 1; i >= 0; i--) {  // go backwards so removing one doesn't skip the next
-        if (balls[i].x < -BALL_RADIUS) {
+        if (balls[i].x < -BALL_RADIUS) 
+        {
             balls.splice(i, 1);
         }
     }
 
     // If the ball we need reached the left wall, the player missed it
     const active = getActiveBall();
-    if (gameState === "playing" && active !== null && active.x - BALL_RADIUS < 0) {
+    if (gameState === "playing" && active !== null && active.x - BALL_RADIUS < 0) 
+    {
         loseLife();
     }
 
     // Red flash after a wrong stroke, fades out over a few frames
-    if (flashFrames > 0) {
+    if (flashFrames > 0) 
+    {
         gameContext.fillStyle = "rgba(220, 20, 60, " + (flashFrames / 15) * 0.3 + ")";  // see-through red, weaker each frame
         gameContext.fillRect(0, 0, gameCanvas.width, gameCanvas.height);
         flashFrames--;
@@ -524,7 +551,8 @@ function gameLoop() {
     gameContext.fillText("Lives: " + "♥".repeat(lives) + "   Level " + level + "   Score " + score, 16, 28);  // last two numbers are x and y, a smaller y moves it up
 
     // Game over screen on top of everything
-    if (gameState === "gameover") {
+    if (gameState === "gameover") 
+    {
         gameContext.fillStyle = "rgba(0, 0, 0, 0.6)";  // dark see-through layer over the game
         gameContext.fillRect(0, 0, gameCanvas.width, gameCanvas.height);
         gameContext.fillStyle = "white";
@@ -567,6 +595,7 @@ function showScreen(name) {
     if (name !== "game") {
         gameState = "paused";  // leaving the game freezes it so balls don't keep moving and costing lives
     }
+
     if (name === "dict") {
         buildDictionary();  // remake the list every time so it has the latest unlocked kanji
     }
@@ -581,7 +610,8 @@ function buildDictionary() {
         const card = document.createElement("div");  // one card
         card.className = "card";
 
-        if (unlocked.has(ch)) {
+        if (unlocked.has(ch)) 
+        {
             const c = document.createElement("canvas");  // a small canvas to draw the kanji on
             c.width = 80;
             c.height = 80;
