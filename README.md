@@ -83,12 +83,15 @@ Background-images/  background pictures
 
 - Brush-style ink strokes and a paper-brush sound while drawing
 - A challenge mode where a kanji slides across with no stroke hints
-- Another challenge mode where incoming ball of a word with no hints, the word/description formed by combined kanjis (ex: "kaiju" as 怪獣)
-- Achievements and boss kanji
-- Falling momiji leaves in the background
+- Another challenge mode where incoming ball of a word/description with no hints, formed by combined kanjis (ex: "kaiju" as 怪獣)
+- Fill in the blank mode with correct kanji
+- Achievements, collectibles, rewards (like mojies) and boss kanjis
+- A game mode where simply practicing the kanjis, and keep/download your written kanji to be proud of.
 - Per-stroke tolerance settings for tricky kanji
 - Adding a feature in the Dictionary, for each kanji with its meaning(s), furiganas, and okuriganas to learn how to actually use kanjis in writing.
 - Dotted grid lines in "十" mark on the drawing canvas to aid in writing kanji.
+- Improvements on the visuals (ex: the canvas be calligraphy scroll, changeable background images and bgm)
+- and much more!
 
 ## Credits
 
