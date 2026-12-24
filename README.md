@@ -24,3 +24,10 @@ doujo, where you can practice kanji! keep your favorite one.
 
 I built this to help with my receding lack of practicing and forgetting how to write the kanjis, when i need it to remember for small moments.
 
+If you'd like to add more kanjis, then:
+1. download the file
+2. some step
+
+A README. Cover what the game is, how to run it, how the recognizer works (resample, normalize, compare shape and position), what you built, and a credit line for KanjiVG's stroke data.
+
+Run instructions that work on another machine. The game loads files with fetch, so opening index.html by double-clicking fails. Write in the README: "Open the folder in VS Code and use Live Server," or "run python -m http.server in the folder and open localhost:8000." Test this on your demo laptop, ideally from a fresh clone of your GitHub repo.
