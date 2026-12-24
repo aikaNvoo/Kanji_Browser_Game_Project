@@ -2,9 +2,11 @@
 
 A browser game where you defeat incoming kanji panels by drawing the kanji, one stroke at a time, in the right order.
 
-In a world where technology keeps advancing and handwriting is needed less and less, why not learn to write kanji and remember how? Grab a stylus if you have one, but a finger or a mouse works too. Writing kanji is a form of art, and a very beautiful one (in my opinion).
+In a world where technology keeps advancing and handwriting is needed less and less, why not learn to write kanji and remember how? Grab a stylus if you have one, but a finger or a mouse works just as fine. I believe writing kanji is a form of art, and a very cool, beautiful one.
 
-I built this because I was forgetting how to write kanji by hand. I think many people in Japan feel the same when they have to write on paper, whether it is a note or a letter: "How do you write that character again...?"
+I built this because I was forgetting how to write kanji by hand. I think many people in Japan feel the same when they have to write on paper, whether it is a note, a letter, or having to fill out a hard copy document in person: "How do you write that word in kanji again...?"
+
+Draw the correct stroke order to write each kanji character as the incoming ball approaches! Learn and practice kanji, unlock all 30 of them, enjoy the music, and have fun. Don't let the ball reach the other side of the screen!
 
 ## How to play
 
@@ -24,7 +26,7 @@ The game loads its stroke data with `fetch`, so it must be served by a local web
 
 **Option 1: VS Code Live Server**
 1. Open the project folder in VS Code.
-2. Right-click or press ctrl+shift+p on `index.html` and choose **Open with Live Server**.
+2. Right-click or press ctrl+shift+p on `index.html` and choose **Open with Browser**.
 
 **Option 2: Python**
 1. Open a terminal in the project folder.
@@ -58,7 +60,7 @@ The game checks one stroke at a time against the stroke it expects, so it never 
 4. Add the character to `KANJI_LIST` near the top of `kanji-game.js`. Keep the list ordered from fewest to most strokes.
 5. Refresh the page. If the console shows `Skipping`, the file name or folder is wrong.
 
-Here is the easier method for picking, downloading kanji files: https://kanjiz.jp/fr/kanji-listing (make sure to rename, edit the file so only its digits remain)
+Here is the easier method for picking, downloading kanji files: https://kanjiz.jp/fr/kanji-listing (Has fewer variety and access to kanji compared to kanjiVG. Please make sure to rename, edit the file so only its digits remain before adding it into the list.)
 
 ## Project structure
 
@@ -80,10 +82,13 @@ Background-images/  background pictures
 ## Ideas for the future
 
 - Brush-style ink strokes and a paper-brush sound while drawing
-- A scroll mode where a kanji slides across with no stroke hints
+- A challenge mode where a kanji slides across with no stroke hints
+- Another challenge mode where incoming ball of a word with no hints, the word/description formed by combined kanjis (ex: "kaiju" as 怪獣)
 - Achievements and boss kanji
 - Falling momiji leaves in the background
 - Per-stroke tolerance settings for tricky kanji
+- Adding a feature in the Dictionary, for each kanji with its meaning(s), furiganas, and okuriganas to learn how to actually use kanjis in writing.
+- Dotted grid lines in "十" mark on the drawing canvas to aid in writing kanji.
 
 ## Credits
 

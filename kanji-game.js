@@ -26,9 +26,11 @@ const KVG_SIZE = 109;    // KanjiVG draws every kanji inside a 109 by 109 box, s
 const SHAPE_MAX = 0.25;  // how different the shape is allowed to be, smaller = pickier (just a guess, tune it later)
 const POS_MAX = 0.25;    // how far off the position is allowed to be, as a fraction of the canvas (also a guess)
 
-let KANJI_LIST = ["一", "十", "人", "二", "三", "川", "山", "大", "小", 
-                  "上", "下", "日", "木", "火", "月", "田", "凸", "凹", 
-                  "凌", "飲", "愛", "漢", "傑", "擁"];  // easy (few strokes) to harder, only the ones whose svg files load will stay in the list // easy (few strokes) to harder, only the ones whose svg files load will stay in the list
+// 30 kanjis to unlock
+let KANJI_LIST = ["一", "十", "人", "二", "三", "川", "山", "大", "小", "上", 
+                  "下", "日", "木", "火", "月", "田", "凸", "凹", "凌", "亀", 
+                  "飲", "愛", "漢", "傑", "滅", "慶", "潟", "擁", "犠", "懸"];  // easy (few strokes) to harder, only the ones whose svg files load will stay in the list
+
 const kanjiLibrary = {};   // all loaded kanji, looked up by the character, ex: kanjiLibrary["二"]
 let kanjiNum = 0;          // which kanji in KANJI_LIST we are on right now (0 = the first one)
 const KANJI_PER_LEVEL = 5;  // how many kanji you finish before the level goes up

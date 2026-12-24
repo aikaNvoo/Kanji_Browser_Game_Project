@@ -71,8 +71,6 @@ h1 + h2 {
   min-width: 220px;
 }
 
-/* TODO: add grid lines in: 十 mark */
-
 /* settings both background images share */
 body {
   font-family: "Georgia", sans-serif;  /* the font for the whole page, title and buttons included. */
