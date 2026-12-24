@@ -26,7 +26,9 @@ const KVG_SIZE = 109;    // KanjiVG draws every kanji inside a 109 by 109 box, s
 const SHAPE_MAX = 0.25;  // how different the shape is allowed to be, smaller = pickier (just a guess, tune it later)
 const POS_MAX = 0.25;    // how far off the position is allowed to be, as a fraction of the canvas (also a guess)
 
-let KANJI_LIST = ["一", "十", "人", "二", "三", "川", "山", "日", "木", "火"];  // easy (few strokes) to harder, only the ones whose svg files load will stay in the list
+let KANJI_LIST = ["一", "十", "人", "二", "三", "川", "山", "大", "小", 
+                  "上", "下", "日", "木", "火", "月", "田", "凸", "凹", 
+                  "凌", "飲", "愛", "漢", "傑", "擁"];  // easy (few strokes) to harder, only the ones whose svg files load will stay in the list // easy (few strokes) to harder, only the ones whose svg files load will stay in the list
 const kanjiLibrary = {};   // all loaded kanji, looked up by the character, ex: kanjiLibrary["二"]
 let kanjiNum = 0;          // which kanji in KANJI_LIST we are on right now (0 = the first one)
 const KANJI_PER_LEVEL = 5;  // how many kanji you finish before the level goes up
@@ -46,6 +48,12 @@ const BALL_SPACING = 220;  // gap between one ball and the next, measured center
 const BASE_SPEED = 2.5;    // how fast balls move on level 1, in pixels per frame (bigger = faster)
 const SPEED_UP = 0.4;      // how much faster balls get each level
 let nextSpawnStroke = 0;   // which stroke's ball gets sent in next (0 = first stroke)
+
+// Background music settings
+const bgm = document.getElementById("bgm");  // the background music
+bgm.volume = 0.5;                            // 0 = silent, 1 = full volume, a bit quiet is nicer
+let musicWanted = false;  // becomes true after the player's first click, so we know the music should be on
+
 
 // Makes the ball strip as wide as the browser window, from the left wall to the right wall
 function resizeGameCanvas() {
@@ -76,6 +84,7 @@ let is_drawing = false;  // set initially to false
 let score = 0;             // points this game
 let unlocked = new Set();  // the kanji the player has finished, a Set so the same kanji can't be added twice
 let kanjiReady = false;    // true once every kanji file has loaded, so Play can't be pressed too early
+
 // Get the saved unlocked kanji from the last time the game was played (try/catch in case storage is blocked)
 try {
     const saved = localStorage.getItem("kanjiUnlocked");
@@ -637,6 +646,27 @@ function buildDictionary() {
     document.getElementById("dictCount").textContent = "Unlocked " + count + " / " + KANJI_LIST.length;
 }
 
+// Start the music on the first click (browsers block sound until the player has clicked)
+document.addEventListener("pointerdown", function () {
+    musicWanted = true;
+    if (bgm.paused) {
+        bgm.play().catch(() => {});  // the catch stops a red error if the browser still refuses
+    }
+});
+
+// When the track ends, start it over from the beginning (this only fires now that the loop attribute is gone)
+bgm.addEventListener("ended", function () {
+    console.log("music ended, restarting");  // so you can see in the console that it works
+    bgm.currentTime = 0;
+    bgm.play().catch(() => {});
+});
+
+// Safety net: once a second, if the music should be playing but is stopped, start it again
+setInterval(function () {
+    if (musicWanted && bgm.paused) {
+        bgm.play().catch(() => {});
+    }
+}, 1000);
 
 // Menu buttons
 document.getElementById("playBtn").addEventListener("click", function () {
